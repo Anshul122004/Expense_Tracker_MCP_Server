@@ -349,12 +349,14 @@ source = { virtual = "." }
 dependencies = [
     { name = "fastmcp" },
     { name = "mysql-connector-python" },
+    { name = "python-dotenv" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastmcp", specifier = ">=4.2.7" },
     { name = "mysql-connector-python", specifier = ">=26.10.0" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 
 [[package]]

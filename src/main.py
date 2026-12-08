@@ -8,24 +8,50 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # File paths
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 CATEGORIES_PATH = os.path.join(
-    os.path.dirname(__file__), "categories.json"
+    BASE_DIR, "categories.json"
 )
 
-# MySQL configuration
+# TiDB SSL certificate path
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+
+DB_SSL_CA = os.getenv("DB_SSL_CA")
+
+if DB_SSL_CA and not os.path.isabs(DB_SSL_CA):
+    DB_SSL_CA = os.path.join(PROJECT_ROOT, DB_SSL_CA)
+
+# Database configuration
 DB_CONFIG = {
     "host": os.getenv("DB_HOST", "localhost"),
     "port": int(os.getenv("DB_PORT", "3306")),
     "user": os.getenv("DB_USER", "root"),
     "password": os.getenv("DB_PASSWORD"),
-    "database": os.getenv("DB_NAME", "expense_tracker")
+    "database": os.getenv("DB_NAME", "expense_tracker"),
+    "connection_timeout": 15,
 }
+
+# Enable SSL when a CA certificate is configured
+if DB_SSL_CA:
+    DB_CONFIG.update({
+        "ssl_ca": DB_SSL_CA,
+        "ssl_verify_cert": True,
+        "ssl_verify_identity": True,
+    })
+
+# Validate cloud database configuration
+if not DB_CONFIG["password"]:
+    raise ValueError("DB_PASSWORD environment variable is missing")
+
+if DB_CONFIG["host"] != "localhost" and not DB_SSL_CA:
+    raise ValueError("DB_SSL_CA is required for cloud database connections")
 
 # Initialize FastMCP
 mcp = FastMCP("ExpenseTracker")
 
 
-# Create a MySQL database connection
+# Create database connection
 def get_db_connection():
     return mysql.connector.connect(**DB_CONFIG)
 
@@ -126,7 +152,6 @@ def list_expenses(start_date: str, end_date: str):
 
         results = cursor.fetchall()
 
-        # Convert MySQL date and decimal values
         for row in results:
             row["date"] = row["date"].isoformat()
             row["amount"] = float(row["amount"])
@@ -188,11 +213,7 @@ def summarize(
 # Resource: Expense categories
 @mcp.resource("expense://categories", mime_type="application/json")
 def categories():
-    """Return available expense categories.
-
-    Reads the file fresh each time so changes are reflected
-    without restarting the MCP server.
-    """
+    """Return available expense categories."""
 
     with open(CATEGORIES_PATH, "r", encoding="utf-8") as f:
         return f.read()
@@ -200,4 +221,8 @@ def categories():
 
 # Run MCP server
 if __name__ == "__main__":
-    mcp.run(transport="http", host="0.0.0.0", port=8000)
+    mcp.run(
+        transport="http",
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "8000"))
+    )
